@@ -36,3 +36,21 @@ test('webhook stores one order, enforces dispatcher flow, notifies on real statu
     const foreign=await worker.fetch(new Request(`https://worker.test/api/orders/${order.id}`,{headers:{Origin:'https://evil.test'}}),env);assert.equal(foreign.headers.get('Access-Control-Allow-Origin'),'null');
   }finally{globalThis.fetch=originalFetch;DB.db.close()}
 });
+
+test('no-storage test mode lets dispatcher process a Telegram message card',async()=>{
+  const originalFetch=globalThis.fetch,telegram=[];globalThis.fetch=async(url,init)=>{telegram.push({url,body:JSON.parse(init.body)});return new Response('{"ok":true}',{status:200})};
+  const env={BOT_TOKEN:'test-token',WEBHOOK_SECRET:'hook-secret',DISPATCHER_CHAT_ID:'918558446',MINI_APP_URL:'https://example.test'};
+  const call=async(update)=>worker.fetch(new Request('https://worker.test/telegram-webhook',{method:'POST',headers:{'content-type':'application/json','X-Telegram-Bot-Api-Secret-Token':'hook-secret'},body:JSON.stringify(update)}),env);
+  const customer='12345';
+  try{
+    await call({update_id:200,message:{chat:{id:customer},from:{id:customer,first_name:'Test'},web_app_data:{data:JSON.stringify({name:'Test',phone:'+7 (920) 602-70-70',from:'A',to:'B'})}}});
+    const sent=telegram.find(x=>x.body.chat_id==='918558446'&&x.body.reply_markup?.inline_keyboard);assert.ok(sent);assert.match(sent.body.text,/Состояние: pending/);
+    const id=sent.body.text.match(/Заказ: (\w+)/)[1];
+    const cb=async(n,data)=>call({update_id:n,callback_query:{id:String(n),from:{id:918558446},data,message:{chat:{id:918558446},message_id:1,text:telegram.findLast(x=>x.url.endsWith('/editMessageText'))?.body.text||sent.body.text}}});
+    await cb(201,`d:${id}:${customer}:accepted`);const accept=telegram.findLast(x=>x.url.endsWith('/editMessageText'));assert.ok(accept,JSON.stringify(telegram));assert.match(accept.body.text,/Состояние: accepted/);
+    await cb(202,`d:${id}:${customer}:assign`);assert.equal(telegram.findLast(x=>x.url.endsWith('/editMessageReplyMarkup')).body.reply_markup.inline_keyboard.length,5);
+    await cb(203,`v:${id}:${customer}:vesta`);const assigned=telegram.findLast(x=>x.url.endsWith('/editMessageText'));assert.ok(assigned,JSON.stringify(telegram));assert.match(assigned.body.text,/LADA Vesta/,JSON.stringify(telegram));assert.match(assigned.body.text,/Состояние: assigned/);
+    await cb(204,`d:${id}:${customer}:en_route`);await cb(205,`d:${id}:${customer}:completed`);assert.match(telegram.findLast(x=>x.url.endsWith('/editMessageText')).body.text,/Состояние: completed/);
+    const api=await worker.fetch(new Request('https://worker.test/api/orders'),env);assert.equal(api.status,503);
+  }finally{globalThis.fetch=originalFetch}
+});

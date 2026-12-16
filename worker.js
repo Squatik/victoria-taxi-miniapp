@@ -108,16 +108,18 @@ async function createOrder(m,env){
       await env.DB.prepare("INSERT INTO order_events(order_id,new_status,actor) VALUES(?,'pending','customer')").bind(id).run();
     }catch(e){if(!String(e?.message).includes('UNIQUE'))throw e;const prior=await env.DB.prepare('SELECT id FROM orders WHERE idempotency_key=?').bind(key).first();if(prior)return send(env,chat,`Заявка ${prior.id.slice(0,8)} уже отправлена. Диспетчер свяжется с вами.`);throw e;}
   }
-  const rows=['🚕 НОВАЯ ЗАЯВКА — ТАКСИ «ВИКТОРИЯ»',`Заказ: ${id}`,`Имя: ${order.name}`,`Телефон: ${order.phone}`,`Откуда: ${order.from}`,`Куда: ${order.to}`,`Оплата: ${clean(o.payment,100)||'не указана'}`,`Время: ${clean(o.pickup_time,40)||clean(o.when,100)||'как можно скорее'}`,`Пассажиры: ${Math.max(1,Math.min(4,Number(o.passengers)||1))}`,`Детское кресло: ${o.child_seat?'да':'нет'}`,`Комментарий: ${clean(o.comment,500)||'—'}`].join('\n');
+  const orderNumber=env.DB?id:id.slice(0,8);
+  const rows=['🚕 НОВАЯ ЗАЯВКА — ТАКСИ «ВИКТОРИЯ»',`Заказ: ${orderNumber}`,...(env.DB?[]:['Состояние: pending']),`Имя: ${order.name}`,`Телефон: ${order.phone}`,`Откуда: ${order.from}`,`Куда: ${order.to}`,`Оплата: ${clean(o.payment,100)||'не указана'}`,`Время: ${clean(o.pickup_time,40)||clean(o.when,100)||'как можно скорее'}`,`Пассажиры: ${Math.max(1,Math.min(4,Number(o.passengers)||1))}`,`Детское кресло: ${o.child_seat?'да':'нет'}`,`Комментарий: ${clean(o.comment,500)||'—'}`].join('\n');
   if(env.DISPATCHER_CHAT_ID){
-    await send(env,env.DISPATCHER_CHAT_ID,rows,env.DB?dispatcherButtons(id,'pending'):undefined);
-      await send(env,chat,`✅ Заявка № ${id} отправлена диспетчеру. Узнать статус: «Мой заказ» в меню.`);
+    await send(env,env.DISPATCHER_CHAT_ID,rows,env.DB?dispatcherButtons(id,'pending'):demoButtons(orderNumber,chat,'pending'));
+    await send(env,chat,`✅ Заявка № ${orderNumber} отправлена диспетчеру.${env.DB?' Узнать статус: «Мой заказ» в меню.':' Диспетчер сообщит об изменениях здесь.'}`);
   }else await send(env,chat,`Диспетчер ещё не подключён к онлайн-заявкам. Позвоните ${PHONE}.`);
 }
 
 async function callback(c,env){
   const actor=String(c.from?.id||''),chat=String(c.message?.chat?.id||'');
   if(!env.DISPATCHER_CHAT_ID||chat!==String(env.DISPATCHER_CHAT_ID)||actor!==String(env.DISPATCHER_CHAT_ID))return tg(env,'answerCallbackQuery',{callback_query_id:c.id,text:'Нет доступа'});
+  if(!env.DB)return demoCallback(c,env);
   const [kind,id,action]=String(c.data||'').split(':');if(!env.DB||!id)return tg(env,'answerCallbackQuery',{callback_query_id:c.id,text:'Действие недоступно'});
   if(kind==='p'&&actor===String(env.DISPATCHER_CHAT_ID)){
     const filter=id,offset=Math.max(0,Number(action)||0);await dispatcherList(env,chat,`/dispatch ${filter} ${offset}`);return tg(env,'answerCallbackQuery',{callback_query_id:c.id,text:'Заказы обновлены'});
@@ -143,6 +145,24 @@ async function callback(c,env){
   await send(env,old.customer_telegram_id,`Заказ ${id.slice(0,8)}: ${LABELS[action]}.`);
 }
 function dispatcherButtons(id,status){if(status==='pending')return{inline_keyboard:[[{text:'✅ Принять',callback_data:`s:${id}:accepted`},{text:'❌ Отменить',callback_data:`s:${id}:cancelled`}]]};if(status==='accepted')return{inline_keyboard:[[{text:'🚘 Назначить машину',callback_data:`s:${id}:assign`},{text:'❌ Отменить',callback_data:`s:${id}:cancelled`}]]};if(status==='assigned')return{inline_keyboard:[[{text:'🚗 Машина выехала',callback_data:`s:${id}:en_route`},{text:'❌ Отменить',callback_data:`s:${id}:cancelled`}]]};if(status==='en_route')return{inline_keyboard:[[{text:'🏁 Завершить поездку',callback_data:`s:${id}:completed`},{text:'❌ Отменить',callback_data:`s:${id}:cancelled`}]]};return{inline_keyboard:[]};}
+function demoButtons(id,customer,status){const b=(action,text)=>({text,callback_data:`d:${id}:${customer}:${action}`});if(status==='pending')return{inline_keyboard:[[b('accepted','✅ Принять'),b('cancelled','❌ Отменить')]]};if(status==='accepted')return{inline_keyboard:[[b('assign','🚘 Назначить машину'),b('cancelled','❌ Отменить')]]};if(status==='assigned')return{inline_keyboard:[[b('en_route','🚗 Машина выехала'),b('cancelled','❌ Отменить')]]};if(status==='en_route')return{inline_keyboard:[[b('completed','🏁 Завершить поездку'),b('cancelled','❌ Отменить')]]};return{inline_keyboard:[]};}
+async function demoCallback(c,env){
+  const [kind,id,customer,action]=String(c.data||'').split(':');if(!['d','v'].includes(kind)||!id||!/^\d{1,15}$/.test(customer||''))return tg(env,'answerCallbackQuery',{callback_query_id:c.id,text:'Действие недоступно'});
+  const msg=c.message,match=String(msg.text||'').match(/Состояние: (pending|accepted|assigned|en_route|completed|cancelled)/);if(!match)return tg(env,'answerCallbackQuery',{callback_query_id:c.id,text:'Состояние заказа не найдено'});
+  const current=match[1];
+  if(action==='assign'&&['accepted','assigned'].includes(current)){
+    const cars=[['granta','LADA Granta'],['vesta','LADA Vesta'],['logan','Renault Logan'],['rio','Kia Rio'],['solaris','Hyundai Solaris']];
+    await tg(env,'editMessageReplyMarkup',{chat_id:msg.chat.id,message_id:msg.message_id,reply_markup:{inline_keyboard:cars.map(([key,label])=>[{text:label,callback_data:`v:${id}:${customer}:${key}`}])}});return tg(env,'answerCallbackQuery',{callback_query_id:c.id,text:'Выберите автомобиль'});
+  }
+  let next=action,carLabel='';
+  if(kind==='v'){
+    const model={granta:'LADA Granta',vesta:'LADA Vesta',logan:'Renault Logan',rio:'Kia Rio',solaris:'Hyundai Solaris'};carLabel=model[action]||'';if(!carLabel||!['accepted','assigned'].includes(current))return tg(env,'answerCallbackQuery',{callback_query_id:c.id,text:'Заказ или автомобиль уже изменился'});next='assigned';
+  }else if(!NEXT[current]?.includes(action))return tg(env,'answerCallbackQuery',{callback_query_id:c.id,text:'Статус заказа уже изменился'});
+  const oldLabel=match[0],newText=String(msg.text).replace(oldLabel,`Состояние: ${next}`)+(carLabel?`\nАвтомобиль: ${carLabel}`:'');
+  await tg(env,'editMessageText',{chat_id:msg.chat.id,message_id:msg.message_id,text:newText,reply_markup:demoButtons(id,customer,next)});
+  await send(env,customer,`Заказ № ${id}: ${LABELS[next]}${carLabel?`. Автомобиль: ${carLabel}.`:'.'}`);
+  return tg(env,'answerCallbackQuery',{callback_query_id:c.id,text:LABELS[next]});
+}
 
 async function dispatcherList(env,chat,command){
   if(!env.DB)return send(env,chat,'D1 не подключена. Диспетчерский список пока недоступен.');
