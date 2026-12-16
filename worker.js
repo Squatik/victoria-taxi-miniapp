@@ -76,6 +76,7 @@ async function handleUpdate(u,env){
   if(text==='/history' || text==='🧾 История заказов')return myOrders(env,chat,true);
   if(text==='/help' || text==='❔ Помощь')return send(env,chat,`Напишите диспетчеру или позвоните ${PHONE}.`);
   if(text==='/about' || text==='ℹ️ О службе')return send(env,chat,`Такси «Виктория» — поездки по Трубчевску и окрестностям. Стоимость подтвердит диспетчер. Телефон: ${PHONE}.`);
+  if(text==='☎️ Диспетчер')return send(env,chat,`Позвоните диспетчеру: ${PHONE}\nTelegram: @VictoriaTaxi32Bot`);
   return menu(env,chat,'Выберите действие в меню.');
 }
 
@@ -121,6 +122,6 @@ async function myOrders(env,chat,history){
   for(const o of q.results)await send(env,chat,`Заказ ${o.id.slice(0,8)} · ${LABELS[o.status]}\n${o.pickup_address} → ${o.destination_address}\n${o.vehicle_label?`Автомобиль: ${o.vehicle_label}\n`:''}Создан: ${o.created_at}`);
 }
 async function upsertCustomer(env,m,phone=null){if(!env.DB)return;await env.DB.prepare(`INSERT INTO customers(telegram_id,first_name,username,phone) VALUES(?,?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET first_name=excluded.first_name,username=excluded.username,phone=COALESCE(excluded.phone,customers.phone),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(String(m.from.id),String(m.from.first_name||'').slice(0,64),String(m.from.username||'').slice(0,64)||null,phone).run();}
-async function menu(env,chat,text){return send(env,chat,text,{keyboard:[[{text:'🚕 Заказать такси',web_app:{url:env.MINI_APP_URL}}],[{text:'📍 Мой заказ'},{text:'🧾 История заказов'}],[{text:'☎️ Диспетчер',request_contact:false},{text:'❔ Помощь'}],[{text:'ℹ️ О службе'}]],resize_keyboard:true});}
+async function menu(env,chat,text){return send(env,chat,text,{keyboard:[[{text:'🚕 Заказать такси',web_app:{url:env.MINI_APP_URL}}],[{text:'📍 Мой заказ'},{text:'🧾 История заказов'}],[{text:'☎️ Диспетчер'},{text:'❔ Помощь'}],[{text:'ℹ️ О службе'}]],resize_keyboard:true,is_persistent:true});}
 async function send(env,chat,text,reply_markup){return tg(env,'sendMessage',{chat_id:chat,text,...(reply_markup?{reply_markup}:{})});}
 async function tg(env,method,body){const r=await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(!r.ok)console.error('telegram_api_error',method,r.status);return r;}
