@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS orders (
 
 CREATE INDEX IF NOT EXISTS orders_customer_created ON orders(customer_telegram_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_status_created ON orders(status, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS orders_active_vehicle ON orders(vehicle_id) WHERE vehicle_id IS NOT NULL AND status IN ('assigned','en_route');
 
 CREATE TABLE IF NOT EXISTS order_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,6 +51,9 @@ CREATE TABLE IF NOT EXISTS vehicles (
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+
+INSERT OR IGNORE INTO vehicles(id,label) VALUES
+  ('granta','LADA Granta'),('vesta','LADA Vesta'),('logan','Renault Logan'),('rio','Kia Rio'),('solaris','Hyundai Solaris');
 
 CREATE TABLE IF NOT EXISTS processed_updates (
   update_id TEXT PRIMARY KEY,
