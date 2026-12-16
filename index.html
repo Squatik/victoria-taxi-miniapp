@@ -89,6 +89,7 @@
     .order-field textarea { min-height:88px; resize:vertical; }
     .order-field input:focus,.order-field textarea:focus,.order-field select:focus { border-color:var(--yellow,#f3c94b); }
     .order-submit { width:100%; margin-top:18px; cursor:pointer; border:0; }
+    .wizard-progress{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:24px}.wizard-progress span{padding:10px 6px;border-bottom:2px solid var(--line);color:var(--muted);font-size:11px;text-align:center}.wizard-progress .active{color:var(--yellow);border-color:var(--yellow)}.wizard-controls{display:flex;gap:12px;margin-top:20px}.wizard-controls button{flex:1}.wizard-step[hidden]{display:none}.order-review{padding:16px;border:1px solid var(--line);border-radius:16px;line-height:1.9;color:#dedbe5}.wizard-step input[type=checkbox]{width:auto;accent-color:var(--purple)}
     .order-hint { color:#aaa5b1; font-size:12px; line-height:1.5; margin-top:12px; }
     .order-status { margin-top:14px; color:#f3c94b; font-weight:700; min-height:20px; }
     @media(max-width:600px){ .order-grid{grid-template-columns:1fr}.order-field.full{grid-column:auto} #order{padding:48px 0} }
@@ -224,16 +225,17 @@
       <div class="section-head reveal"><div class="kicker">Онлайн-заказ</div><h2>Заказать такси</h2><p>Заполните короткую форму — заявка отправится диспетчеру службы «Виктория».</p></div>
       <div class="order-card reveal">
         <form id="taxi-order-form">
+          <div class="wizard-progress" aria-label="Шаги оформления"><span class="active">Контакты</span><span>Маршрут</span><span>Поездка</span><span>Проверка</span></div>
+          <div class="wizard-step" data-step="0">
           <div class="order-grid">
             <div class="order-field"><label for="customer-name">Ваше имя</label><input id="customer-name" name="name" autocomplete="name" placeholder="Как к вам обращаться" required maxlength="60"></div>
             <div class="order-field"><label for="customer-phone">Телефон</label><input id="customer-phone" name="phone" type="tel" autocomplete="tel" placeholder="+7 900 000-00-00" required maxlength="25"></div>
-            <div class="order-field"><label for="from-address">Откуда забрать</label><input id="from-address" name="from" placeholder="Адрес подачи" required maxlength="180"></div>
-            <div class="order-field"><label for="to-address">Куда ехать</label><input id="to-address" name="to" placeholder="Адрес назначения" required maxlength="180"></div>
-            <div class="order-field"><label for="payment">Оплата</label><select id="payment" name="payment"><option value="Наличными">Наличными</option><option value="Переводом / картой (уточнить у диспетчера)">Переводом / картой</option><option value="Уточнить у диспетчера">Уточнить у диспетчера</option></select></div>
-            <div class="order-field"><label for="when">Когда нужна машина</label><select id="when" name="when"><option value="Как можно скорее">Как можно скорее</option><option value="К определённому времени">К определённому времени</option></select></div>
-            <div class="order-field full"><label for="comment">Комментарий (необязательно)</label><textarea id="comment" name="comment" placeholder="Подъезд, количество пассажиров, детское кресло и т. п." maxlength="500"></textarea></div>
           </div>
-          <button class="btn btn-primary order-submit" type="submit">Отправить заявку</button>
+          </div>
+          <div class="wizard-step" data-step="1" hidden><div class="order-grid"><div class="order-field"><label for="from-address">Откуда забрать</label><input id="from-address" name="from" autocomplete="street-address" placeholder="Адрес подачи" required maxlength="180"></div><div class="order-field"><label for="to-address">Куда ехать</label><input id="to-address" name="to" placeholder="Адрес назначения" required maxlength="180"></div><div class="order-field full"><button type="button" class="btn btn-secondary" id="swap-addresses">⇅ Поменять адреса местами</button></div></div></div>
+          <div class="wizard-step" data-step="2" hidden><div class="order-grid"><div class="order-field"><label for="when">Когда нужна машина</label><select id="when" name="when"><option value="Как можно скорее">Как можно скорее</option><option value="К определённому времени">К определённому времени</option></select></div><div class="order-field" id="time-field" hidden><label for="pickup-time">Время подачи</label><input id="pickup-time" name="pickup_time" type="datetime-local"></div><div class="order-field"><label for="payment">Оплата</label><select id="payment" name="payment"><option>Наличными</option><option>Уточнить у диспетчера</option></select></div><div class="order-field"><label for="passengers">Пассажиры</label><select id="passengers" name="passengers"><option>1</option><option>2</option><option>3</option><option>4</option></select></div><div class="order-field full"><label><input type="checkbox" name="child_seat" value="Да"> Нужно детское кресло</label></div><div class="order-field full"><label for="comment">Пожелания (необязательно)</label><textarea id="comment" name="comment" placeholder="Подъезд, ориентир и другие детали" maxlength="500"></textarea></div></div></div>
+          <div class="wizard-step" data-step="3" hidden><h3>Проверьте детали заказа</h3><div id="order-review" class="order-review"></div><p>Стоимость и возможность поездки подтвердит диспетчер.</p></div>
+          <div class="wizard-controls"><button class="btn btn-secondary" type="button" id="wizard-back" hidden>Назад</button><button class="btn btn-primary" type="button" id="wizard-next">Продолжить</button><button class="btn btn-primary" id="wizard-submit" type="submit" hidden>Отправить заявку</button></div>
           <div class="order-status" id="order-status" role="status" aria-live="polite"></div>
           <p class="order-hint">Нажимая кнопку, вы отправляете данные для оформления поездки. Диспетчер подтвердит возможность и стоимость поездки. Если форма не открылась в Telegram, позвоните: <a href="tel:+79206027070">+7 (920) 602-70-70</a>.</p>
         </form>
@@ -280,10 +282,18 @@
   if (!form) return;
   const tg = window.Telegram && window.Telegram.WebApp;
   if (tg) { tg.ready(); tg.expand(); }
+  const steps=[...form.querySelectorAll('.wizard-step')], labels=[...document.querySelectorAll('.wizard-progress span')];let current=0;
+  const showStep=n=>{current=n;steps.forEach((s,i)=>s.hidden=i!==n);labels.forEach((s,i)=>s.classList.toggle('active',i<=n));document.getElementById('wizard-back').hidden=n===0;document.getElementById('wizard-next').hidden=n===3;document.getElementById('wizard-submit').hidden=n!==3;if(n===3){const d=Object.fromEntries(new FormData(form).entries());document.getElementById('order-review').innerHTML=[['Имя',d.name],['Телефон',d.phone],['Откуда',d.from],['Куда',d.to],['Когда',d.when==='К определённому времени'?(d.pickup_time||'уточнить'):d.when],['Оплата',d.payment],['Пассажиры',d.passengers],['Детское кресло',d.child_seat||'Нет'],['Пожелания',d.comment||'—']].map(([k,v])=>`<div><b>${k}:</b> ${String(v||'—').replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</div>`).join('');}};
+  document.getElementById('wizard-next').addEventListener('click',()=>{const fields=[...steps[current].querySelectorAll('input,select,textarea')];if(!fields.every(x=>x.reportValidity()))return;if(current===2&&form.elements.when.value==='К определённому времени'&&!form.elements.pickup_time.value){form.elements.pickup_time.focus();form.elements.pickup_time.reportValidity();return;}showStep(current+1)});
+  document.getElementById('wizard-back').addEventListener('click',()=>showStep(current-1));
+  document.getElementById('swap-addresses').addEventListener('click',()=>{const a=form.elements.from.value;form.elements.from.value=form.elements.to.value;form.elements.to.value=a});
+  form.elements.when.addEventListener('change',()=>{const scheduled=form.elements.when.value==='К определённому времени';document.getElementById('time-field').hidden=!scheduled;form.elements.pickup_time.required=scheduled;});
+  form.elements.phone.addEventListener('input',e=>{let d=e.target.value.replace(/\D/g,'');if(d[0]==='8')d='7'+d.slice(1);if(d[0]!=='7')d='7'+d;d=d.slice(0,11);let out='+7';if(d.length>1)out+=' ('+d.slice(1,4);if(d.length>=4)out+=')';if(d.length>4)out+=' '+d.slice(4,7);if(d.length>7)out+='-'+d.slice(7,9);if(d.length>9)out+='-'+d.slice(9,11);e.target.value=out;});
   form.addEventListener('submit', function(e){
     e.preventDefault();
     const status = document.getElementById('order-status');
     const data = Object.fromEntries(new FormData(form).entries());
+    const submit=form.querySelector('#wizard-submit');if(submit.disabled)return;
     data.type = 'taxi_order';
     data.created_at = new Date().toISOString();
     if (!tg || typeof tg.sendData !== 'function') {
@@ -295,6 +305,7 @@
       return;
     }
     tg.sendData(JSON.stringify(data));
+    submit.disabled=true;submit.textContent='Отправлено';
     status.textContent = 'Заявка отправлена. Ожидайте подтверждения диспетчера.';
   });
 })();
